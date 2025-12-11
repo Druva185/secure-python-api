@@ -1,0 +1,50 @@
+from fastapi import FastAPI
+from pydantic import BaseModel
+import docker
+import uuid
+import os
+
+app = FastAPI()
+try:
+    import docker
+    from docker.errors import DockerException
+    client = docker.from_env()
+except Exception:
+    client = None
+    print("Docker not available — running without Docker.")
+
+class CodeRequest(BaseModel):
+    code: str
+
+@app.post("/run")
+def run_code(data: CodeRequest):
+    filename = f"/tmp/{uuid.uuid4()}.py"
+
+    # If Docker isn't available, return a safe error
+    if client is None:
+        return {
+            "error": "Docker is not available inside this container.",
+            "hint": "For local execution, start the API container with:  -v /var/run/docker.sock:/var/run/docker.sock"
+        }
+
+    # Save code to temporary file
+    with open(filename, "w") as f:
+        f.write(data.code)
+
+    try:
+        container = client.containers.run(
+            image="python:3.11-slim",
+            command=f"python {filename}",
+            volumes={filename: {"bind": filename, "mode": "ro"}},
+            network_mode="none",   # 🔒 disables internet
+            mem_limit="128m",      # 🔒 limits memory
+            stderr=True,
+            stdout=True,
+            remove=True
+        )
+
+        return {"output": container.decode()}
+
+    except Exception as e:
+        return {"error": str(e)}
+

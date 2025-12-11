@@ -1,0 +1,30 @@
+version: "3.8"
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: secure-python-api:dev
+    container_name: python-api
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+
+  executor:
+    build:
+      context: .
+      dockerfile: Dockerfile.executor
+    image: secure-python-executor:dev
+    container_name: python-executor
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /tmp:/tmp
+    depends_on:
+      - redis
